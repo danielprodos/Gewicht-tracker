@@ -1,55 +1,69 @@
-// nl-NL getalnotatie. Bedragen zonder decimalen.
+// Nederlandse opmaak van getallen en datums.
 
-const nf0 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat("nl-NL", { maximumFractionDigits: 1 });
+const kgFmt = new Intl.NumberFormat("nl-NL", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
-/** Heel getal in nl-NL notatie, bv. 2868562 -> "2.868.562". */
-export function num(value: number): string {
-  return nf0.format(Math.round(value));
+const signedKgFmt = new Intl.NumberFormat("nl-NL", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+});
+
+export function fmtKg(n: number): string {
+  return `${kgFmt.format(n)} kg`;
 }
 
-/** Bedrag in ponden, bv. "£ 2.868.562". */
-export function gbp(value: number): string {
-  return `£ ${num(value)}`;
+export function fmtSignedKg(n: number): string {
+  // -0 → 0 om "-0,0 kg" te voorkomen
+  const v = Object.is(n, -0) ? 0 : n;
+  return `${signedKgFmt.format(v)} kg`;
 }
 
-/** Bedrag in euro's, bv. "€ 2.195". */
-export function eur(value: number): string {
-  return `€ ${num(value)}`;
+export function fmtNum(n: number, digits = 1): string {
+  return new Intl.NumberFormat("nl-NL", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(n);
 }
 
-/** Bedrag in ponden met expliciet teken, bv. "+£ 38.177" / "-£ 70.576". */
-export function gbpSigned(value: number): string {
-  const sign = value < 0 ? "-" : "+";
-  return `${sign}£ ${num(Math.abs(value))}`;
-}
-
-/** Percentage met 1 decimaal, bv. "86,1%". */
-export function pct(fraction: number): string {
-  return `${nf1.format(fraction * 100)}%`;
-}
-
-/** Verkort as-label voor ponden, bv. "£2,76M" / "£2,83M". */
-export function gbpAxis(value: number): string {
-  return `£${compact(value)}`;
-}
-
-/** Verkort as-label voor euro's, bv. "€28k". */
-export function eurAxis(value: number): string {
-  return `€${compact(value)}`;
-}
-
-function compact(value: number): string {
-  const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${nf1.format(value / 1_000_000)}M`;
-  if (abs >= 1_000) return `${nf0.format(value / 1_000)}k`;
-  return nf0.format(value);
-}
-
-/** Tijd HH:MM in nl-NL, bv. "11:53". */
-export function clock(date: Date): string {
+/** ISO `YYYY-MM-DD` → `di 6 jul` (kort) of `6 juli 2026` (lang). */
+export function fmtDate(iso: string, long = false): string {
+  const d = parseISO(iso);
+  if (!d) return iso;
   return new Intl.DateTimeFormat("nl-NL", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+    weekday: long ? undefined : "short",
+    day: "numeric",
+    month: long ? "long" : "short",
+    year: long ? "numeric" : undefined,
+  }).format(d);
+}
+
+/** Vandaag als ISO-datum in lokale tijd. */
+export function todayISO(): string {
+  return toISO(new Date());
+}
+
+export function toISO(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Parse `YYYY-MM-DD` naar een lokale Date (middernacht), of null. */
+export function parseISO(iso: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Aantal dagen tussen twee ISO-datums (b - a). */
+export function daysBetween(aISO: string, bISO: string): number {
+  const a = parseISO(aISO);
+  const b = parseISO(bISO);
+  if (!a || !b) return 0;
+  return Math.round((b.getTime() - a.getTime()) / 86_400_000);
 }
