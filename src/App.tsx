@@ -1,126 +1,147 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CONFIG } from "./config";
-import { computeFee } from "./lib/fee";
-import { parseCsv, type DayRow } from "./lib/parse";
-import { StatusPill } from "./components/StatusPill";
-import { LiveBar } from "./components/LiveBar";
-import { Hero } from "./components/Hero";
-import { KpiCards } from "./components/KpiCards";
-import { ProgressBar } from "./components/ProgressBar";
-import { FeeCurveChart } from "./components/FeeCurveChart";
-import { FeeHistoryChart } from "./components/FeeHistoryChart";
-import { ConfigPanel } from "./components/ConfigPanel";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { AppData, Entry, Settings } from "./types";
+import { loadData, saveData } from "./lib/storage";
+import { computeStats } from "./lib/stats";
+import EntryForm from "./components/EntryForm";
+import DashboardCards from "./components/DashboardCards";
+import WeightChart from "./components/WeightChart";
+import ProgressSection from "./components/ProgressSection";
+import HistoryTable from "./components/HistoryTable";
+import Statistics from "./components/Statistics";
+import CalendarView from "./components/CalendarView";
+import SettingsPanel from "./components/SettingsPanel";
+
+const LIGHT_COLORS = {
+  line: "#2536c9",
+  avg: "#b6770f",
+  target: "#0f8a5a",
+  grid: "#dde3e9",
+  text: "#56636f",
+};
+const DARK_COLORS = {
+  line: "#7c8cff",
+  avg: "#e0a94a",
+  target: "#4ad99a",
+  grid: "#2a323d",
+  text: "#98a4b2",
+};
 
 export default function App() {
-  const [rows, setRows] = useState<DayRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  // Onderscheid eerste load (volledige loader) van een achtergrond-refresh.
-  const hasData = rows.length > 0;
-  const inFlight = useRef(false);
+  const [data, setData] = useState<AppData>(() => loadData());
+  const [prefillDate, setPrefillDate] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      // Cache-bust zodat we altijd de verse sheet krijgen.
-      const url = `${CONFIG.csvUrl}&_=${Date.now()}`;
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      const parsed = parseCsv(text);
-      if (parsed.length === 0) throw new Error("Geen geldige rijen in de sheet.");
-      setRows(parsed);
-      setLastUpdated(new Date());
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Onbekende fout bij het ophalen van de data."
-      );
-    } finally {
-      setLoading(false);
-      inFlight.current = false;
-    }
+  const { entries, settings } = data;
+
+  // Persist bij elke wijziging.
+  useEffect(() => {
+    saveData(data);
+  }, [data]);
+
+  // Thema toepassen op <html>.
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
+
+  const stats = useMemo(() => computeStats(entries), [entries]);
+
+  const start = settings.startWeight ?? (entries.length ? entries[0].weight : null);
+  const colors = settings.theme === "dark" ? DARK_COLORS : LIGHT_COLORS;
+
+  const saveEntry = useCallback((entry: Entry) => {
+    setData((d) => {
+      const others = d.entries.filter((e) => e.date !== entry.date);
+      const next = [...others, entry].sort((a, b) => a.date.localeCompare(b.date));
+      return { ...d, entries: next };
+    });
   }, []);
 
-  useEffect(() => {
-    void fetchData();
-    const id = setInterval(() => void fetchData(), CONFIG.refreshMs);
-    return () => clearInterval(id);
-  }, [fetchData]);
+  const deleteEntry = useCallback((date: string) => {
+    setData((d) => ({ ...d, entries: d.entries.filter((e) => e.date !== date) }));
+  }, []);
 
-  // Eerste laadtoestand.
-  if (loading && !hasData) {
-    return (
-      <div className="app">
-        <div className="state">
-          <div className="msg">Dashboard laden… live cijfers ophalen uit de Google Sheet.</div>
-        </div>
-      </div>
-    );
-  }
+  const patchSettings = useCallback((patch: Partial<Settings>) => {
+    setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
+  }, []);
 
-  // Fout zonder eerder geladen data.
-  if (error && !hasData) {
-    return (
-      <div className="app">
-        <div className="state">
-          <div className="msg">
-            <strong>Ophalen mislukt.</strong>
-            <br />
-            {error}
-          </div>
-          <button className="btn primary" onClick={() => void fetchData()}>
-            Opnieuw proberen
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const importEntries = useCallback((incoming: Entry[], mode: "merge" | "replace") => {
+    setData((d) => {
+      const map = new Map<string, Entry>();
+      if (mode === "merge") for (const e of d.entries) map.set(e.date, e);
+      for (const e of incoming) map.set(e.date, e); // import wint bij dubbele datum
+      const next = [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+      return { ...d, entries: next };
+    });
+  }, []);
 
-  const current = rows[rows.length - 1];
-  const fee = computeFee(current.nett);
+  const restore = useCallback((restored: AppData) => setData(restored), []);
+  const clearAll = useCallback(
+    () => setData((d) => ({ entries: [], settings: d.settings })),
+    [],
+  );
+
+  const editEntry = useCallback((date: string) => {
+    setPrefillDate(date);
+    document.getElementById("invoer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+
+  const toggleTheme = () =>
+    patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
 
   return (
     <div className="app">
       <header className="header">
         <div>
-          <p className="eyebrow">Performance fee · live stand</p>
-          <h1 className="title">Lazy Susan dashboard</h1>
+          <p className="eyebrow">Persoonlijke voortgang</p>
+          <h1 className="title">Gewicht-tracker</h1>
         </div>
-        <StatusPill fee={fee} />
-      </header>
-
-      <LiveBar
-        lastUpdated={lastUpdated}
-        loading={loading}
-        error={error}
-        onRefresh={() => void fetchData()}
-      />
-
-      {error && hasData && (
-        <div className="error-banner">
-          <span>Laatste verversing mislukte ({error}). Getoonde cijfers kunnen verouderd zijn.</span>
-          <button className="btn" onClick={() => void fetchData()}>
-            Opnieuw proberen
+        <div className="header-actions">
+          <button className="btn" type="button" onClick={toggleTheme} aria-label="Thema wisselen">
+            {settings.theme === "dark" ? "☀︎ Licht" : "☾ Donker"}
+          </button>
+          <button
+            className={`btn ${showSettings ? "primary" : ""}`}
+            type="button"
+            onClick={() => setShowSettings((s) => !s)}
+          >
+            ⚙ Instellingen
           </button>
         </div>
+      </header>
+
+      {showSettings && (
+        <SettingsPanel
+          data={data}
+          settings={settings}
+          currentWeight={stats.current}
+          onChange={patchSettings}
+          onImportEntries={importEntries}
+          onRestore={restore}
+          onClearAll={clearAll}
+        />
       )}
 
-      <Hero fee={fee} date={current.date} />
-
-      <KpiCards current={current} />
-
-      <ProgressBar nett={current.nett} fee={fee} />
-
-      <div className="charts">
-        <FeeCurveChart nett={current.nett} />
-        <FeeHistoryChart rows={rows} />
+      <div id="invoer">
+        <EntryForm entries={entries} onSave={saveEntry} prefillDate={prefillDate} />
       </div>
 
-      <ConfigPanel />
+      <DashboardCards stats={stats} settings={settings} />
+
+      <ProgressSection stats={stats} settings={settings} start={start} />
+
+      <WeightChart entries={entries} settings={settings} colors={colors} />
+
+      <div className="two-col">
+        <Statistics stats={stats} />
+        <CalendarView entries={entries} onPick={editEntry} />
+      </div>
+
+      <HistoryTable entries={entries} onDelete={deleteEntry} onEdit={editEntry} />
+
+      <footer className="footer muted">
+        Alle gegevens blijven lokaal in je browser. Maak regelmatig een back-up via
+        Instellingen.
+      </footer>
     </div>
   );
 }
