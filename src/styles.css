@@ -530,6 +530,67 @@ table.history .actions-col {
   margin: 12px 0 0;
 }
 
+/* ---- Cloud sync ---- */
+.cloud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.cloud-intro {
+  font-size: 13px;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.cloud-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cloud-auth-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-user {
+  font-size: 13px;
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.cloud-msg {
+  font-size: 13px;
+  color: var(--accent);
+  margin: 12px 0 0;
+}
+.sync-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.sync-badge.syncing {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 35%, var(--line));
+}
+.sync-badge.synced {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+.sync-badge.error {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+}
+
 .footer {
   font-size: 12px;
   text-align: center;

@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppData, Entry, Settings } from "./types";
 import { loadData, saveData } from "./lib/storage";
 import { computeStats } from "./lib/stats";
+import {
+  isCloudConfigured,
+  mergeAppData,
+  onAuthChange,
+  pullData,
+  pushData,
+} from "./lib/cloud";
 import EntryForm from "./components/EntryForm";
 import DashboardCards from "./components/DashboardCards";
 import WeightChart from "./components/WeightChart";
@@ -10,6 +17,7 @@ import HistoryTable from "./components/HistoryTable";
 import Statistics from "./components/Statistics";
 import CalendarView from "./components/CalendarView";
 import SettingsPanel from "./components/SettingsPanel";
+import CloudSync, { type SyncStatus } from "./components/CloudSync";
 
 const LIGHT_COLORS = {
   line: "#2536c9",
@@ -31,17 +39,78 @@ export default function App() {
   const [prefillDate, setPrefillDate] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
 
+  // Cloud-sync state.
+  const [user, setUser] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("idle");
+  const [cloudTick, setCloudTick] = useState(0); // bump = client/subscription herstarten
+  const dataRef = useRef(data);
+  const pullDoneRef = useRef(false); // pas pushen nadat de cloud-data is opgehaald
+
   const { entries, settings } = data;
 
-  // Persist bij elke wijziging.
+  // Persist lokaal bij elke wijziging.
   useEffect(() => {
     saveData(data);
+    dataRef.current = data;
   }, [data]);
 
   // Thema toepassen op <html>.
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings.theme]);
+
+  // Auth-subscription + initiële cloud-pull.
+  useEffect(() => {
+    if (!isCloudConfigured()) {
+      setUser(null);
+      setSyncStatus("offline");
+      pullDoneRef.current = false;
+      return;
+    }
+    setSyncStatus("idle");
+    let active = true;
+
+    const handle = async (email: string | null) => {
+      if (!active) return;
+      if (!email) {
+        setUser(null);
+        pullDoneRef.current = false;
+        setSyncStatus("idle");
+        return;
+      }
+      setUser(email);
+      pullDoneRef.current = false;
+      setSyncStatus("syncing");
+      try {
+        const remote = await pullData();
+        if (!active) return;
+        // Merge zodat lokale metingen niet verloren gaan bij het koppelen.
+        setData(remote ? mergeAppData(dataRef.current, remote) : { ...dataRef.current });
+        pullDoneRef.current = true;
+        setSyncStatus("synced");
+      } catch {
+        if (active) setSyncStatus("error");
+      }
+    };
+
+    const unsub = onAuthChange(handle);
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [cloudTick]);
+
+  // Push naar de cloud bij elke wijziging (na de initiële pull), gedebounced.
+  useEffect(() => {
+    if (!user || !pullDoneRef.current) return;
+    setSyncStatus("syncing");
+    const t = window.setTimeout(() => {
+      pushData(dataRef.current)
+        .then(() => setSyncStatus("synced"))
+        .catch(() => setSyncStatus("error"));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [data, user]);
 
   const stats = useMemo(() => computeStats(entries), [entries]);
 
@@ -96,6 +165,7 @@ export default function App() {
           <h1 className="title">Gewicht-tracker</h1>
         </div>
         <div className="header-actions">
+          {user && <span className={`sync-badge ${syncStatus}`}>{syncStatus === "syncing" ? "Synchroniseren…" : syncStatus === "synced" ? "Gesynct ✓" : syncStatus === "error" ? "Sync-fout" : ""}</span>}
           <button className="btn" type="button" onClick={toggleTheme} aria-label="Thema wisselen">
             {settings.theme === "dark" ? "☀︎ Licht" : "☾ Donker"}
           </button>
@@ -110,15 +180,22 @@ export default function App() {
       </header>
 
       {showSettings && (
-        <SettingsPanel
-          data={data}
-          settings={settings}
-          currentWeight={stats.current}
-          onChange={patchSettings}
-          onImportEntries={importEntries}
-          onRestore={restore}
-          onClearAll={clearAll}
-        />
+        <>
+          <CloudSync
+            user={user}
+            status={syncStatus}
+            onConfigChange={() => setCloudTick((t) => t + 1)}
+          />
+          <SettingsPanel
+            data={data}
+            settings={settings}
+            currentWeight={stats.current}
+            onChange={patchSettings}
+            onImportEntries={importEntries}
+            onRestore={restore}
+            onClearAll={clearAll}
+          />
+        </>
       )}
 
       <div id="invoer">
@@ -139,8 +216,9 @@ export default function App() {
       <HistoryTable entries={entries} onDelete={deleteEntry} onEdit={editEntry} />
 
       <footer className="footer muted">
-        Alle gegevens blijven lokaal in je browser. Maak regelmatig een back-up via
-        Instellingen.
+        {user
+          ? "Je metingen synchroniseren via de cloud — log op elk apparaat in met hetzelfde account."
+          : "Gegevens staan lokaal in je browser. Zet cloud-sync aan via Instellingen om ze op meerdere apparaten te gebruiken, of maak een back-up."}
       </footer>
     </div>
   );
