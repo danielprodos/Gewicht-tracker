@@ -4,13 +4,11 @@ import { fmtDate, fmtKg, fmtSignedKg } from "../lib/format";
 
 interface Props {
   entries: Entry[];
-  onDelete: (date: string) => void;
-  onEdit: (date: string) => void;
 }
 
 const PAGE = 12;
 
-export default function HistoryTable({ entries, onDelete, onEdit }: Props) {
+export default function HistoryTable({ entries }: Props) {
   const [limit, setLimit] = useState(PAGE);
 
   // Nieuwste eerst, met verschil t.o.v. de vorige (oudere) meting.
@@ -29,7 +27,7 @@ export default function HistoryTable({ entries, onDelete, onEdit }: Props) {
     return (
       <div className="card">
         <p className="section-label">Geschiedenis</p>
-        <p className="muted">Nog geen metingen ingevoerd.</p>
+        <p className="muted">Nog geen metingen geladen.</p>
       </div>
     );
   }
@@ -45,7 +43,6 @@ export default function HistoryTable({ entries, onDelete, onEdit }: Props) {
               <th className="num">Gewicht</th>
               <th className="num">Δ</th>
               <th>Notitie</th>
-              <th className="actions-col"></th>
             </tr>
           </thead>
           <tbody>
@@ -61,21 +58,6 @@ export default function HistoryTable({ entries, onDelete, onEdit }: Props) {
                   {r.diff === null ? "—" : fmtSignedKg(r.diff)}
                 </td>
                 <td className="note-cell">{r.note ?? ""}</td>
-                <td className="actions-col">
-                  <button className="link-btn" onClick={() => onEdit(r.date)} type="button">
-                    bewerk
-                  </button>
-                  <button
-                    className="link-btn danger"
-                    onClick={() => {
-                      if (confirm(`Meting van ${fmtDate(r.date, true)} verwijderen?`))
-                        onDelete(r.date);
-                    }}
-                    type="button"
-                  >
-                    wis
-                  </button>
-                </td>
               </tr>
             ))}
           </tbody>

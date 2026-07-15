@@ -1,66 +1,20 @@
-import { useRef, useState } from "react";
-import type { AppData, Entry, Settings } from "../types";
+import type { Entry, Settings } from "../types";
 import { bmi, bmiCategory } from "../lib/stats";
-import { exportBackup, exportCSV, parseBackup, parseCSV } from "../lib/backup";
+import { exportCSV } from "../lib/backup";
 import { fmtNum } from "../lib/format";
 
 interface Props {
-  data: AppData;
   settings: Settings;
+  entries: Entry[];
   currentWeight: number | null;
   onChange: (patch: Partial<Settings>) => void;
-  onImportEntries: (entries: Entry[], mode: "merge" | "replace") => void;
-  onRestore: (data: AppData) => void;
-  onClearAll: () => void;
 }
 
-export default function SettingsPanel({
-  data,
-  settings,
-  currentWeight,
-  onChange,
-  onImportEntries,
-  onRestore,
-  onClearAll,
-}: Props) {
-  const csvInput = useRef<HTMLInputElement>(null);
-  const backupInput = useRef<HTMLInputElement>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-
+export default function SettingsPanel({ settings, entries, currentWeight, onChange }: Props) {
   function num(v: string): number | null {
     if (v.trim() === "") return null;
     const n = Number(v.replace(",", "."));
     return Number.isFinite(n) && n > 0 ? n : null;
-  }
-
-  function handleCSV(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const { entries, skipped } = parseCSV(String(reader.result));
-      if (entries.length === 0) {
-        setMsg("Geen geldige rijen gevonden in het CSV-bestand.");
-        return;
-      }
-      onImportEntries(entries, "merge");
-      setMsg(
-        `${entries.length} metingen geïmporteerd${skipped ? `, ${skipped} overgeslagen` : ""}.`,
-      );
-    };
-    reader.readAsText(file);
-  }
-
-  function handleBackup(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const restored = parseBackup(String(reader.result));
-        onRestore(restored);
-        setMsg(`Back-up teruggezet: ${restored.entries.length} metingen.`);
-      } catch {
-        setMsg("Kon de back-up niet lezen — ongeldig bestand.");
-      }
-    };
-    reader.readAsText(file);
   }
 
   const previewBmi =
@@ -70,6 +24,21 @@ export default function SettingsPanel({
   return (
     <div className="card settings">
       <p className="section-label">Instellingen</p>
+
+      <label className="field sheet-field">
+        <span>Google Sheet-URL (databron)</span>
+        <input
+          type="text"
+          placeholder="Plak hier je gepubliceerde CSV- of deel-URL van de sheet"
+          value={settings.sheetUrl ?? ""}
+          onChange={(e) => onChange({ sheetUrl: e.target.value.trim() || null })}
+        />
+      </label>
+      <p className="muted sheet-hint">
+        Kolommen <strong>Datum</strong> en <strong>Gewicht</strong>. Aanrader: in Google Sheets
+        via <em>Bestand → Delen → Publiceren op internet → CSV</em>, en plak die URL hier. De app
+        ververst automatisch elke 5 minuten.
+      </p>
 
       <div className="settings-grid">
         <label className="field">
@@ -128,56 +97,19 @@ export default function SettingsPanel({
       )}
 
       <div className="settings-actions">
-        <button className="btn" type="button" onClick={() => exportCSV(data.entries)}>
+        <button
+          className="btn"
+          type="button"
+          disabled={entries.length === 0}
+          onClick={() => exportCSV(entries)}
+        >
           Exporteer CSV
         </button>
-        <button className="btn" type="button" onClick={() => csvInput.current?.click()}>
-          Importeer CSV
-        </button>
-        <button className="btn" type="button" onClick={() => exportBackup(data)}>
-          Back-up (JSON)
-        </button>
-        <button className="btn" type="button" onClick={() => backupInput.current?.click()}>
-          Zet back-up terug
-        </button>
-        <button
-          className="btn danger"
-          type="button"
-          onClick={() => {
-            if (confirm("Alle metingen en instellingen wissen? Dit kan niet ongedaan worden.")) {
-              onClearAll();
-              setMsg("Alles gewist.");
-            }
-          }}
-        >
-          Alles wissen
-        </button>
       </div>
-
-      {msg && <p className="settings-msg">{msg}</p>}
-
-      <input
-        ref={csvInput}
-        type="file"
-        accept=".csv,text/csv"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleCSV(f);
-          e.target.value = "";
-        }}
-      />
-      <input
-        ref={backupInput}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) handleBackup(f);
-          e.target.value = "";
-        }}
-      />
+      <p className="muted settings-foot">
+        Streef-, start-, lengte- en thema-instellingen worden lokaal per apparaat bewaard. De
+        gewichtsdata komt uitsluitend uit de gekoppelde Google Sheet.
+      </p>
     </div>
   );
 }

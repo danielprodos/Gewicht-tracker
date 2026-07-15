@@ -54,6 +54,9 @@ export function parseCSV(text: string): ImportResult {
     const weightRaw = pick(row, ["gewicht_kg", "gewicht", "weight", "kg"]);
     const note = pick(row, ["notitie", "note", "opmerking"]);
 
+    // Lege rij of een geplande datum zonder gewicht → stil overslaan (geen fout).
+    if (!weightRaw) continue;
+
     const date = normalizeDate(dateRaw);
     const weight = parseNumber(weightRaw);
     if (!date || weight === null) {
