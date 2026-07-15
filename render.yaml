@@ -1,0 +1,14 @@
+# Render Blueprint — statische hosting voor de gewicht-tracker.
+# Zie https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: gewicht-tracker
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeploy: true
+    # Geen client-side routing nodig; deze app bestaat uit één pagina.
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
