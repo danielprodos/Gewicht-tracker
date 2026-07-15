@@ -1,9 +1,10 @@
 import type { AppData, Entry, Settings } from "../types";
+import { DEFAULT_SHEET_URL } from "../config";
 
 const KEY = "gewicht-tracker/v1";
 
 export const DEFAULT_SETTINGS: Settings = {
-  sheetUrl: null,
+  sheetUrl: DEFAULT_SHEET_URL || null,
   targetWeight: null,
   height: null,
   startWeight: null,
@@ -26,10 +27,10 @@ export function loadData(): AppData {
             !!e && typeof e.date === "string" && typeof e.weight === "number",
         )
       : [];
-    return {
-      entries: sortEntries(entries),
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
-    };
+    const settings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+    // Lege/ontbrekende sheet-URL → terugvallen op de ingebouwde standaard.
+    if (!settings.sheetUrl) settings.sheetUrl = DEFAULT_SETTINGS.sheetUrl;
+    return { entries: sortEntries(entries), settings };
   } catch {
     return { entries: [], settings: { ...DEFAULT_SETTINGS } };
   }
