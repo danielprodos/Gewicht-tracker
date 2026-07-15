@@ -1,9 +1,10 @@
 import type { AppData, Entry, Settings } from "../types";
+import { DEFAULT_SHEET_URL } from "../config";
 
 const KEY = "gewicht-tracker/v1";
 
 export const DEFAULT_SETTINGS: Settings = {
-  sheetUrl: null,
+  sheetUrl: DEFAULT_SHEET_URL || null,
   targetWeight: null,
   height: null,
   startWeight: null,
