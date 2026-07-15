@@ -12,7 +12,17 @@ export function normalizeSheetUrl(input: string): string {
   if (!url) return "";
   if (/output=csv|[?&]format=csv|tqx=out:csv/.test(url)) return url;
 
-  const idMatch = /\/spreadsheets\/d\/(?:e\/)?([a-zA-Z0-9-_]+)/.exec(url);
+  // Gepubliceerde URL ("Publiceren op internet"): .../d/e/<id>/pubhtml of /pub
+  // → CSV-variant is .../d/e/<id>/pub?output=csv. (Deze id werkt NIET met gviz.)
+  const pubMatch = /\/spreadsheets\/d\/e\/([a-zA-Z0-9-_]+)/.exec(url);
+  if (pubMatch) {
+    const gidMatch = /[#&?]gid=(\d+)/.exec(url);
+    const gid = gidMatch ? `&gid=${gidMatch[1]}` : "";
+    return `https://docs.google.com/spreadsheets/d/e/${pubMatch[1]}/pub?output=csv${gid}`;
+  }
+
+  // Gewone edit/deel-URL → gviz CSV (vereist "iedereen met de link kan bekijken").
+  const idMatch = /\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/.exec(url);
   if (idMatch) {
     const id = idMatch[1];
     const gidMatch = /[#&?]gid=(\d+)/.exec(url);
