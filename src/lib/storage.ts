@@ -27,10 +27,10 @@ export function loadData(): AppData {
             !!e && typeof e.date === "string" && typeof e.weight === "number",
         )
       : [];
-    return {
-      entries: sortEntries(entries),
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
-    };
+    const settings = { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) };
+    // Lege/ontbrekende sheet-URL → terugvallen op de ingebouwde standaard.
+    if (!settings.sheetUrl) settings.sheetUrl = DEFAULT_SETTINGS.sheetUrl;
+    return { entries: sortEntries(entries), settings };
   } catch {
     return { entries: [], settings: { ...DEFAULT_SETTINGS } };
   }
