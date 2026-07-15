@@ -4,7 +4,6 @@ import { fmtNum, parseISO, toISO, todayISO } from "../lib/format";
 
 interface Props {
   entries: Entry[];
-  onPick: (date: string) => void;
 }
 
 const WEEKDAYS = ["ma", "di", "wo", "do", "vr", "za", "zo"];
@@ -13,7 +12,7 @@ const MONTHS = [
   "juli", "augustus", "september", "oktober", "november", "december",
 ];
 
-export default function CalendarView({ entries, onPick }: Props) {
+export default function CalendarView({ entries }: Props) {
   const initial = entries.length
     ? parseISO(entries[entries.length - 1].date)!
     : parseISO(todayISO())!;
@@ -75,20 +74,17 @@ export default function CalendarView({ entries, onPick }: Props) {
           const entry = byDate.get(iso);
           const day = Number(iso.slice(8, 10));
           return (
-            <button
-              type="button"
+            <div
               key={iso}
               className={`cal-cell ${entry ? "has" : ""} ${iso === today ? "today" : ""}`}
-              onClick={() => onPick(iso)}
-              title={entry ? `${fmtNum(entry.weight)} kg` : "Meting toevoegen"}
+              title={entry ? `${fmtNum(entry.weight)} kg` : undefined}
             >
               <span className="cal-day">{day}</span>
               {entry && <span className="cal-weight mono">{fmtNum(entry.weight)}</span>}
-            </button>
+            </div>
           );
         })}
       </div>
-      <p className="cal-legend muted">Klik op een dag om die datum in het invoerformulier te laden.</p>
     </div>
   );
 }

@@ -464,17 +464,12 @@ table.history .actions-col {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  cursor: pointer;
   padding: 2px;
   font-family: var(--font-text);
 }
 .cal-cell.empty {
   border: none;
   background: none;
-  cursor: default;
-}
-.cal-cell:not(.empty):hover {
-  border-color: var(--accent);
 }
 .cal-cell.has {
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
@@ -530,10 +525,98 @@ table.history .actions-col {
   margin: 12px 0 0;
 }
 
+/* ---- Cloud sync ---- */
+.cloud-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.cloud-intro {
+  font-size: 13px;
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.cloud-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cloud-auth-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-user {
+  font-size: 13px;
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  line-height: 1.5;
+}
+.cloud-msg {
+  font-size: 13px;
+  color: var(--accent);
+  margin: 12px 0 0;
+}
+.sync-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.sync-badge.syncing {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 35%, var(--line));
+}
+.sync-badge.synced {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--line));
+}
+.sync-badge.error {
+  color: var(--red);
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line));
+}
+
+/* ---- Sheet source + livebar ---- */
+.live-note {
+  color: var(--ink-soft);
+}
+.sheet-field {
+  margin-bottom: 8px;
+}
+.sheet-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0 0 18px;
+}
+.settings-foot {
+  font-size: 12px;
+  margin: 14px 0 0;
+}
+.empty-state {
+  text-align: center;
+  padding: 40px 24px;
+}
+.empty-state .muted {
+  max-width: 520px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
 .footer {
   font-size: 12px;
   text-align: center;
   margin-top: 8px;
+  line-height: 1.5;
 }
 
 @media (max-width: 900px) {

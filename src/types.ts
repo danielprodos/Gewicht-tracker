@@ -10,6 +10,8 @@ export interface Entry {
 export type ThemeMode = "light" | "dark";
 
 export interface Settings {
+  /** URL van de Google Sheet (databron) — gepubliceerde CSV of gewone deel-URL. */
+  sheetUrl: string | null;
   /** Streefgewicht in kg (optioneel). */
   targetWeight: number | null;
   /** Lengte in cm, voor BMI (optioneel). */

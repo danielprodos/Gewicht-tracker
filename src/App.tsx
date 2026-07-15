@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { AppData, Entry, Settings } from "./types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Entry, Settings } from "./types";
 import { loadData, saveData } from "./lib/storage";
 import { computeStats } from "./lib/stats";
-import EntryForm from "./components/EntryForm";
+import { fetchSheetEntries } from "./lib/sheet";
 import DashboardCards from "./components/DashboardCards";
 import WeightChart from "./components/WeightChart";
 import ProgressSection from "./components/ProgressSection";
@@ -10,6 +10,7 @@ import HistoryTable from "./components/HistoryTable";
 import Statistics from "./components/Statistics";
 import CalendarView from "./components/CalendarView";
 import SettingsPanel from "./components/SettingsPanel";
+import LiveBar, { type SourceStatus } from "./components/LiveBar";
 
 const LIGHT_COLORS = {
   line: "#2536c9",
@@ -26,67 +27,75 @@ const DARK_COLORS = {
   text: "#98a4b2",
 };
 
+const REFRESH_MS = 5 * 60 * 1000; // elke 5 minuten automatisch verversen
+
 export default function App() {
-  const [data, setData] = useState<AppData>(() => loadData());
-  const [prefillDate, setPrefillDate] = useState<string | null>(null);
+  const initial = loadData();
+  const [entries, setEntries] = useState<Entry[]>(initial.entries);
+  const [settings, setSettings] = useState<Settings>(initial.settings);
   const [showSettings, setShowSettings] = useState(false);
 
-  const { entries, settings } = data;
+  const [status, setStatus] = useState<SourceStatus>("idle");
+  const [note, setNote] = useState<string | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
-  // Persist bij elke wijziging.
+  // Persist lokaal (cache + instellingen).
   useEffect(() => {
-    saveData(data);
-  }, [data]);
+    saveData({ entries, settings });
+  }, [entries, settings]);
 
   // Thema toepassen op <html>.
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme;
   }, [settings.theme]);
 
-  const stats = useMemo(() => computeStats(entries), [entries]);
+  const sheetUrl = settings.sheetUrl;
 
+  const refresh = useCallback(async () => {
+    if (!sheetUrl) {
+      setStatus("idle");
+      return;
+    }
+    setStatus("loading");
+    setNote(null);
+    const res = await fetchSheetEntries(sheetUrl);
+    if (res.error && res.entries.length === 0) {
+      setStatus("error");
+      setNote(res.error);
+      return;
+    }
+    setEntries(res.entries);
+    setLastUpdated(new Date());
+    setStatus("ok");
+    setNote(res.skipped ? `${res.skipped} rijen overgeslagen` : null);
+  }, [sheetUrl]);
+
+  // Ophalen bij start én wanneer de sheet-URL wijzigt.
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // Automatisch verversen.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    if (!sheetUrl) return;
+    const id = window.setInterval(() => void refreshRef.current(), REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [sheetUrl]);
+
+  const stats = useMemo(() => computeStats(entries), [entries]);
   const start = settings.startWeight ?? (entries.length ? entries[0].weight : null);
   const colors = settings.theme === "dark" ? DARK_COLORS : LIGHT_COLORS;
 
-  const saveEntry = useCallback((entry: Entry) => {
-    setData((d) => {
-      const others = d.entries.filter((e) => e.date !== entry.date);
-      const next = [...others, entry].sort((a, b) => a.date.localeCompare(b.date));
-      return { ...d, entries: next };
-    });
-  }, []);
-
-  const deleteEntry = useCallback((date: string) => {
-    setData((d) => ({ ...d, entries: d.entries.filter((e) => e.date !== date) }));
-  }, []);
-
   const patchSettings = useCallback((patch: Partial<Settings>) => {
-    setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
-  }, []);
-
-  const importEntries = useCallback((incoming: Entry[], mode: "merge" | "replace") => {
-    setData((d) => {
-      const map = new Map<string, Entry>();
-      if (mode === "merge") for (const e of d.entries) map.set(e.date, e);
-      for (const e of incoming) map.set(e.date, e); // import wint bij dubbele datum
-      const next = [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
-      return { ...d, entries: next };
-    });
-  }, []);
-
-  const restore = useCallback((restored: AppData) => setData(restored), []);
-  const clearAll = useCallback(
-    () => setData((d) => ({ entries: [], settings: d.settings })),
-    [],
-  );
-
-  const editEntry = useCallback((date: string) => {
-    setPrefillDate(date);
-    document.getElementById("invoer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setSettings((s) => ({ ...s, ...patch }));
   }, []);
 
   const toggleTheme = () =>
     patchSettings({ theme: settings.theme === "dark" ? "light" : "dark" });
+
+  const hasData = entries.length > 0;
 
   return (
     <div className="app">
@@ -109,38 +118,50 @@ export default function App() {
         </div>
       </header>
 
+      <LiveBar
+        status={status}
+        hasSheet={!!sheetUrl}
+        lastUpdated={lastUpdated}
+        count={entries.length}
+        note={note}
+        onRefresh={() => void refresh()}
+        onOpenSettings={() => setShowSettings(true)}
+      />
+
       {showSettings && (
         <SettingsPanel
-          data={data}
           settings={settings}
+          entries={entries}
           currentWeight={stats.current}
           onChange={patchSettings}
-          onImportEntries={importEntries}
-          onRestore={restore}
-          onClearAll={clearAll}
         />
       )}
 
-      <div id="invoer">
-        <EntryForm entries={entries} onSave={saveEntry} prefillDate={prefillDate} />
-      </div>
-
-      <DashboardCards stats={stats} settings={settings} />
-
-      <ProgressSection stats={stats} settings={settings} start={start} />
-
-      <WeightChart entries={entries} settings={settings} colors={colors} />
-
-      <div className="two-col">
-        <Statistics stats={stats} />
-        <CalendarView entries={entries} onPick={editEntry} />
-      </div>
-
-      <HistoryTable entries={entries} onDelete={deleteEntry} onEdit={editEntry} />
+      {!hasData ? (
+        <div className="card empty-state">
+          <p className="section-label">Aan de slag</p>
+          <p className="muted">
+            {sheetUrl
+              ? "Er zijn nog geen metingen geladen uit de sheet. Controleer de kolommen 'Datum' en 'Gewicht', of ververs."
+              : "Koppel een Google Sheet met kolommen 'Datum' en 'Gewicht' via ⚙ Instellingen. De app leest je metingen daar automatisch uit."}
+          </p>
+        </div>
+      ) : (
+        <>
+          <DashboardCards stats={stats} settings={settings} />
+          <ProgressSection stats={stats} settings={settings} start={start} />
+          <WeightChart entries={entries} settings={settings} colors={colors} />
+          <div className="two-col">
+            <Statistics stats={stats} />
+            <CalendarView entries={entries} />
+          </div>
+          <HistoryTable entries={entries} />
+        </>
+      )}
 
       <footer className="footer muted">
-        Alle gegevens blijven lokaal in je browser. Maak regelmatig een back-up via
-        Instellingen.
+        Databron: Google Sheet. Wijzig je gewichten in de sheet — de app ververst automatisch
+        (elke 5 min) en op elk apparaat dat dezelfde link gebruikt.
       </footer>
     </div>
   );
